@@ -28,10 +28,9 @@ class OvercookedMultiEnv(SimultaneousEnv):
         }
 
         self.mdp = OvercookedGridworld.from_layout_name(layout_name=layout_name, rew_shaping_params=rew_shaping_params)
-        mlp = MediumLevelPlanner.from_pickle_or_compute(self.mdp, NO_COUNTERS_PARAMS, force_compute=False)
+        self.mlp = MediumLevelPlanner.from_pickle_or_compute(self.mdp, NO_COUNTERS_PARAMS, force_compute=False)
 
         self.base_env = OvercookedEnv(self.mdp, **DEFAULT_ENV_PARAMS)
-        self.featurize_fn = lambda x: self.mdp.featurize_state(x, mlp)
 
         if baselines: np.random.seed(0)
 
@@ -40,6 +39,14 @@ class OvercookedMultiEnv(SimultaneousEnv):
         self.action_space  = gym.spaces.Discrete( self.lA )
         self.ego_agent_idx = ego_agent_idx
         self.multi_reset()
+
+    def featurize_fn(self, state):
+        obs0, obs1 = self.mdp.featurize_state(state, self.mlp)
+        # The pinned encoder (6eaceb0) uses player 0's position for both
+        # final coordinate pairs. Correct it before applying the ego ordering.
+        obs1 = obs1.copy()
+        obs1[-2:] = state.players[1].position
+        return obs0, obs1
 
     def _setup_observation_space(self):
         dummy_state = self.mdp.get_standard_start_state()
